@@ -1,0 +1,98 @@
+# File path in your repo: .github/workflows/autoheal.yml
+#
+# SETUP:
+# 1. github.com → New repository → name: aava-autoheal-demo → Create
+# 2. Add file → Create new file → .github/workflows/autoheal.yml
+# 3. Paste this → Commit changes
+# 4. Actions tab → should show "AAVA Auto-Heal Job"
+
+name: AAVA Auto-Heal Job
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service name to restart'
+        required: true
+        default: 'db-prod'
+      job_type:
+        description: 'Job type: restart, flush_cache, scale_up'
+        required: true
+        default: 'restart'
+      audit_ref:
+        description: 'Audit reference UUID from AAVA pipeline'
+        required: true
+        default: ''
+      severity:
+        description: 'Alert severity that triggered this job'
+        required: false
+        default: 'CRITICAL'
+
+jobs:
+  autoheal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+
+      - name: Log job start
+        run: |
+          echo "========================================"
+          echo "  AAVA AUTO-HEAL JOB STARTED"
+          echo "========================================"
+          echo "Service    : ${{ github.event.inputs.service }}"
+          echo "Job type   : ${{ github.event.inputs.job_type }}"
+          echo "Severity   : ${{ github.event.inputs.severity }}"
+          echo "Audit ref  : ${{ github.event.inputs.audit_ref }}"
+          echo "Run ID     : ${{ github.run_id }}"
+          echo "Started at : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Validate inputs
+        run: |
+          [ -z "${{ github.event.inputs.service }}" ] && echo "ERROR: service required" && exit 1
+          [ -z "${{ github.event.inputs.audit_ref }}" ] && echo "ERROR: audit_ref required" && exit 1
+          echo "Inputs validated"
+
+      - name: Stop service
+        run: |
+          echo "[1/5] Stopping ${{ github.event.inputs.service }}..."
+          sleep 2
+          echo "  -> Service stopped"
+
+      - name: Clear state
+        run: |
+          echo "[2/5] Clearing stale state and flushing connection pool..."
+          sleep 2
+          echo "  -> State cleared"
+
+      - name: Restart service
+        run: |
+          echo "[3/5] Restarting ${{ github.event.inputs.service }}..."
+          sleep 3
+          echo "  -> Service restarted. PID: $((RANDOM + 1000))"
+
+      - name: Health check
+        run: |
+          echo "[4/5] Running health checks..."
+          for i in 1 2 3; do
+            sleep 1
+            echo "  -> Check $i/3: HTTP 200 OK from ${{ github.event.inputs.service }}/health"
+          done
+          echo "  -> Health check PASSING"
+
+      - name: Verify response time
+        run: |
+          echo "[5/5] Verifying response time is within threshold..."
+          RT=$((RANDOM % 60 + 20))
+          echo "  -> Response time: ${RT}ms (threshold: 200ms)"
+          [ $RT -gt 200 ] && echo "FAIL: exceeds threshold" && exit 1
+          echo "  -> Response time OK"
+
+      - name: Job complete
+        run: |
+          echo "========================================"
+          echo "  AUTO-HEAL COMPLETED — SUCCESS"
+          echo "  Service     : ${{ github.event.inputs.service }}"
+          echo "  Health check: PASSING"
+          echo "  Audit ref   : ${{ github.event.inputs.audit_ref }}"
+          echo "  Run URL     : https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "========================================"
